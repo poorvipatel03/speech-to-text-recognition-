@@ -1,0 +1,66 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TranscriptionStatus {
+  DRAFT
+  COMPLETED
+  ARCHIVED
+}
+
+model User {
+  id              String          @id @default(cuid())
+  name            String
+  email           String          @unique
+  passwordHash    String          @map("password_hash")
+  defaultLanguage String          @default("auto") @map("default_language")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+  transcriptions  Transcription[]
+
+  @@index([email])
+  @@map("users")
+}
+
+model Transcription {
+  id              String              @id @default(cuid())
+  userId          String              @map("user_id")
+  title           String
+  content         String              @db.Text
+  language        String              @default("auto")
+  durationSeconds Int                 @default(0) @map("duration_seconds")
+  wordCount       Int                 @default(0) @map("word_count")
+  characterCount  Int                 @default(0) @map("character_count")
+  status          TranscriptionStatus @default(COMPLETED)
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+
+  user     User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  segments TranscriptSegment[]
+
+  @@index([userId])
+  @@index([createdAt])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("transcriptions")
+}
+
+model TranscriptSegment {
+  id              String   @id @default(cuid())
+  transcriptionId String   @map("transcription_id")
+  text            String   @db.Text
+  startTime       Float    @map("start_time")
+  endTime         Float    @map("end_time")
+  isFinal         Boolean  @default(true) @map("is_final")
+  language        String   @default("auto")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  transcription Transcription @relation(fields: [transcriptionId], references: [id], onDelete: Cascade)
+
+  @@index([transcriptionId])
+  @@map("transcript_segments")
+}

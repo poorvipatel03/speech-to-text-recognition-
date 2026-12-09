@@ -1,0 +1,6 @@
+{
+  "name": "VoxScript",
+  "description": "Real-time multilingual speech-to-text SaaS workspace supporting Hindi-English code-switching, live streaming transcription, and PostgreSQL transcript management.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
