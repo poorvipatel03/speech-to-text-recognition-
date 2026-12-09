@@ -30,25 +30,42 @@ export function createApp() {
   }
 
   app.use(
-    cors({
-      origin: (origin, callback) => {
-        if (!origin) {
-          callback(null, true);
-          return;
-        }
-        const normalized = origin.replace(/\/$/, '');
-        if (!env.isProduction || allowedOrigins.size === 0 || allowedOrigins.has(normalized)) {
-          callback(null, true);
-          return;
-        }
-        callback(new Error('CORS origin not allowed'));
-      },
-      credentials: true,
+    cors((req, callback) => {
+      const origin = req.headers.origin;
+      if (!origin) {
+        callback(null, { origin: true, credentials: true });
+        return;
+      }
+
+      const normalized = origin.replace(/\/$/, '');
+      const host = (req.headers['x-forwarded-host'] || req.headers.host || '') as string;
+      const protoHeader = req.headers['x-forwarded-proto'];
+      const proto = Array.isArray(protoHeader) ? protoHeader[0] : protoHeader || req.protocol;
+      const selfOrigin = host ? `${proto}://${host}`.replace(/\/$/, '') : '';
+      const isLocalLoopback =
+        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalized) &&
+        /^localhost(:\d+)?$|^127\.0\.0\.1(:\d+)?$/i.test(host);
+
+      const allowed =
+        !env.isProduction ||
+        allowedOrigins.size === 0 ||
+        allowedOrigins.has(normalized) ||
+        (selfOrigin !== '' && normalized === selfOrigin) ||
+        isLocalLoopback;
+
+      callback(null, { origin: allowed, credentials: true });
     })
   );
 
   app.use(cookieParser(env.COOKIE_SECRET));
-  app.use(express.json({ limit: '1mb' }));
+  const jsonParser = express.json({ limit: '1mb' });
+  app.use((req, res, next) => {
+    if (req.path === '/api/transcriptions/audio') {
+      next();
+      return;
+    }
+    jsonParser(req, res, next);
+  });
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
   app.use((req, res, next) => {

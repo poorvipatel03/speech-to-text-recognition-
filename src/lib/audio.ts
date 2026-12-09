@@ -43,6 +43,10 @@ export function float32ToPcm16Base64(samples: Float32Array): string {
   }
 
   const bytes = new Uint8Array(buffer);
+  return uint8ToBase64(bytes);
+}
+
+function uint8ToBase64(bytes: Uint8Array): string {
   let binary = '';
   const chunkSize = 0x8000;
   for (let i = 0; i < bytes.length; i += chunkSize) {
@@ -50,6 +54,70 @@ export function float32ToPcm16Base64(samples: Float32Array): string {
     binary += String.fromCharCode(...slice);
   }
   return btoa(binary);
+}
+
+/**
+ * Decodes an uploaded audio file (.wav, .mp3, .m4a, .webm, .ogg) in the browser
+ * and encodes a 16 kHz mono 16-bit PCM WAV payload ready for server-side transcription.
+ */
+export async function decodeAudioFileTo16kWavBase64(
+  file: File
+): Promise<{ wavBase64: string; durationSeconds: number }> {
+  const arrayBuffer = await file.arrayBuffer();
+  const audioCtx = new AudioContext();
+  try {
+    const decoded = await audioCtx.decodeAudioData(arrayBuffer);
+    const channelCount = decoded.numberOfChannels;
+    const length = decoded.length;
+    const mono = new Float32Array(length);
+
+    for (let ch = 0; ch < channelCount; ch++) {
+      const channelData = decoded.getChannelData(ch);
+      for (let i = 0; i < length; i++) {
+        mono[i] = (mono[i] ?? 0) + (channelData[i] ?? 0) / channelCount;
+      }
+    }
+
+    const resampled = downsampleFloat32(mono, decoded.sampleRate, TARGET_SAMPLE_RATE);
+    const pcmByteLength = resampled.length * 2;
+    const wavBuffer = new ArrayBuffer(44 + pcmByteLength);
+    const view = new DataView(wavBuffer);
+
+    const writeAscii = (offset: number, str: string) => {
+      for (let i = 0; i < str.length; i++) {
+        view.setUint8(offset + i, str.charCodeAt(i));
+      }
+    };
+
+    writeAscii(0, 'RIFF');
+    view.setUint32(4, 36 + pcmByteLength, true);
+    writeAscii(8, 'WAVE');
+    writeAscii(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, TARGET_SAMPLE_RATE, true);
+    view.setUint32(28, TARGET_SAMPLE_RATE * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeAscii(36, 'data');
+    view.setUint32(40, pcmByteLength, true);
+
+    for (let i = 0; i < resampled.length; i++) {
+      const clamped = Math.max(-1, Math.min(1, resampled[i] ?? 0));
+      const int16 = clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff;
+      view.setInt16(44 + i * 2, int16, true);
+    }
+
+    return {
+      wavBase64: uint8ToBase64(new Uint8Array(wavBuffer)),
+      durationSeconds: Math.max(1, Math.round(decoded.duration)),
+    };
+  } finally {
+    if (audioCtx.state !== 'closed') {
+      await audioCtx.close().catch(() => {});
+    }
+  }
 }
 
 const WORKLET_PROCESSOR_CODE = `

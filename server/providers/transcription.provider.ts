@@ -26,6 +26,7 @@ export interface TranscriptionSessionOptions {
 }
 
 export interface TranscriptionSession {
+  readonly model?: string;
   sendAudio(base64Pcm16k: string): void;
   pause?(): void;
   resume?(): void;

@@ -1,5 +1,5 @@
 import { Prisma, type TranscriptionStatus } from '@prisma/client';
-import { assertDatabaseReady, prisma } from '../config/database.ts';
+import { ensureDatabaseSchema, prisma } from '../config/database.ts';
 
 export interface CreateTranscriptionRecordInput {
   userId: string;
@@ -30,7 +30,7 @@ export interface ListTranscriptionsFilter {
 
 export const transcriptionRepository = {
   async create(input: CreateTranscriptionRecordInput) {
-    assertDatabaseReady();
+    await ensureDatabaseSchema();
     return prisma.transcription.create({
       data: {
         userId: input.userId,
@@ -64,7 +64,7 @@ export const transcriptionRepository = {
   },
 
   async findPaginatedByUser(filter: ListTranscriptionsFilter) {
-    assertDatabaseReady();
+    await ensureDatabaseSchema();
 
     const where: Prisma.TranscriptionWhereInput = {
       userId: filter.userId,
@@ -123,7 +123,7 @@ export const transcriptionRepository = {
   },
 
   async findById(id: string) {
-    assertDatabaseReady();
+    await ensureDatabaseSchema();
     return prisma.transcription.findUnique({
       where: { id },
       include: {
@@ -145,7 +145,7 @@ export const transcriptionRepository = {
       characterCount?: number;
     }
   ) {
-    assertDatabaseReady();
+    await ensureDatabaseSchema();
     return prisma.transcription.update({
       where: { id },
       data,
@@ -158,14 +158,14 @@ export const transcriptionRepository = {
   },
 
   async delete(id: string) {
-    assertDatabaseReady();
+    await ensureDatabaseSchema();
     return prisma.transcription.delete({
       where: { id },
     });
   },
 
   async getStatsByUser(userId: string) {
-    assertDatabaseReady();
+    await ensureDatabaseSchema();
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
     const [aggregates, recentActivityCount, languages] = await Promise.all([
@@ -200,7 +200,7 @@ export const transcriptionRepository = {
   },
 
   async findRecentByUser(userId: string, limit = 6) {
-    assertDatabaseReady();
+    await ensureDatabaseSchema();
     return prisma.transcription.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },

@@ -9,6 +9,7 @@ let idCounter = 1;
 vi.mock('../../server/config/database.ts', () => ({
   isDatabaseConfigured: () => true,
   assertDatabaseReady: () => {},
+  ensureDatabaseSchema: async () => {},
   checkDatabaseHealth: async () => ({ ok: true }),
   disconnectDatabase: async () => {},
   prisma: {},

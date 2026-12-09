@@ -38,13 +38,28 @@ export function errorHandler(
     return;
   }
 
-  // Handle Prisma unavailable / connection errors gracefully
+  // Handle Prisma errors gracefully
   if (
     err &&
     typeof err === 'object' &&
     'name' in err &&
     (err.name === 'PrismaClientInitializationError' || err.name === 'PrismaClientKnownRequestError')
   ) {
+    const code = 'code' in err && typeof err.code === 'string' ? err.code : '';
+    if (code === 'P2002') {
+      res.status(409).json({
+        error: 'A record with this value already exists.',
+        code: 'CONFLICT',
+      });
+      return;
+    }
+    if (code === 'P2025') {
+      res.status(404).json({
+        error: 'Requested record was not found.',
+        code: 'NOT_FOUND',
+      });
+      return;
+    }
     logger.error('Database operation failed', { err });
     res.status(503).json({
       error: 'Database service is unavailable. Verify PostgreSQL connection and migrations.',

@@ -57,14 +57,23 @@ export class FasterWhisperProvider implements TranscriptionProvider {
       socket.once('error', onErr);
     });
 
+    let flushResolver: (() => void) | null = null;
+    let lastChunkAt = 0;
+
     socket.on('message', (raw) => {
       if (closed) return;
       try {
         const msg = JSON.parse(raw.toString()) as {
+          type?: string;
           isFinal?: boolean;
           text?: string;
           language?: string;
         };
+        if (msg.type === 'flushed') {
+          flushResolver?.();
+          flushResolver = null;
+          return;
+        }
         if (!msg.text?.trim()) return;
         const lang =
           msg.language || detectTranscriptLanguage(msg.text, options?.languageHint || 'auto');
@@ -80,6 +89,8 @@ export class FasterWhisperProvider implements TranscriptionProvider {
 
     socket.on('error', (err) => {
       if (closed) return;
+      flushResolver?.();
+      flushResolver = null;
       callbacks.onError({
         code: 'FASTER_WHISPER_ERROR',
         message: err.message || 'Faster-Whisper connection error',
@@ -90,17 +101,37 @@ export class FasterWhisperProvider implements TranscriptionProvider {
     socket.on('close', () => {
       if (closed) return;
       closed = true;
+      flushResolver?.();
+      flushResolver = null;
       callbacks.onClose();
     });
 
     return {
+      model: this.model,
       sendAudio(base64Pcm16k: string) {
         if (closed || socket.readyState !== WebSocket.OPEN) return;
+        lastChunkAt = Date.now();
         socket.send(Buffer.from(base64Pcm16k, 'base64'));
+      },
+      async flush() {
+        if (closed || socket.readyState !== WebSocket.OPEN || lastChunkAt === 0) return;
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(() => {
+            flushResolver = null;
+            resolve();
+          }, 3000);
+          flushResolver = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+          socket.send(JSON.stringify({ type: 'flush' }));
+        });
       },
       async close() {
         if (closed) return;
         closed = true;
+        flushResolver?.();
+        flushResolver = null;
         if (socket.readyState === WebSocket.OPEN) {
           socket.close(1000, 'Session ended');
         }

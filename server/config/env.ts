@@ -12,8 +12,10 @@ const envSchema = z.object({
   COOKIE_SECRET: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().default('gemini-3.5-transcribe-live'),
-  TRANSCRIPTION_PROVIDER: z.enum(['gemini', 'faster-whisper']).default('gemini'),
+  TRANSCRIPTION_PROVIDER: z.enum(['gemini', 'faster-whisper', 'groq']).default('gemini'),
   FASTER_WHISPER_URL: z.string().optional(),
+  GROQ_API_KEY: z.string().optional(),
+  GROQ_MODEL: z.string().default('whisper-large-v3-turbo'),
   FRONTEND_URL: z.string().optional(),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 });

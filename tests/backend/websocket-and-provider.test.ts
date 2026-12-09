@@ -8,7 +8,13 @@ import type {
   TranscriptionProvider,
   TranscriptionSession,
 } from '../../server/providers/transcription.provider.ts';
-import { GeminiTranscriptionProvider } from '../../server/providers/gemini.provider.ts';
+import {
+  classifyGeminiLiveError,
+  computePcmRms,
+  GeminiTranscriptionProvider,
+  wrapPcm16kAsWav,
+} from '../../server/providers/gemini.provider.ts';
+import { GroqWhisperProvider } from '../../server/providers/groq.provider.ts';
 
 function createMessageQueue(ws: WebSocket) {
   const queue: Record<string, unknown>[] = [];
@@ -188,5 +194,66 @@ describe('WebSocket Authentication, Streaming Protocol, and Provider Error Handl
       })
     ).rejects.toMatchObject({ code: 'GEMINI_KEY_MISSING' });
     if (prevKey) process.env.GEMINI_API_KEY = prevKey;
+  });
+
+  it('classifies upstream Gemini Live billing, auth, quota, and model errors cleanly', () => {
+    expect(
+      classifyGeminiLiveError(
+        new Error(
+          'Live connection closed before setup completed (code 1008): The Gemini API free tier is not available for this project. To use the Gemini API, please set up billing to upgrade to the '
+        ),
+        'gemini-3.5-transcribe-live'
+      )
+    ).toMatchObject({
+      code: 'BILLING_REQUIRED',
+    });
+
+    expect(
+      classifyGeminiLiveError(new Error('PERMISSION_DENIED (403)'), 'gemini-3.5-transcribe-live')
+    ).toMatchObject({
+      code: 'GEMINI_AUTH_ERROR',
+    });
+
+    expect(
+      classifyGeminiLiveError(new Error('RESOURCE_EXHAUSTED 429'), 'gemini-3.5-transcribe-live')
+    ).toMatchObject({
+      code: 'QUOTA_EXCEEDED',
+    });
+
+    expect(
+      classifyGeminiLiveError(new Error('NOT_FOUND 404'), 'gemini-3.5-transcribe-live')
+    ).toMatchObject({
+      code: 'MODEL_NOT_FOUND',
+    });
+  });
+
+  it('wraps 16kHz PCM audio into valid RIFF/WAV headers and computes RMS correctly', () => {
+    const silent = Buffer.alloc(3200);
+    const wav = wrapPcm16kAsWav(silent);
+    expect(wav.subarray(0, 4).toString('ascii')).toBe('RIFF');
+    expect(wav.subarray(8, 12).toString('ascii')).toBe('WAVE');
+    expect(wav.length).toBe(44 + silent.length);
+    expect(computePcmRms(silent)).toBe(0);
+
+    const loud = Buffer.alloc(3200);
+    for (let i = 0; i < 1600; i++) {
+      loud.writeInt16LE(16384, i * 2);
+    }
+    expect(computePcmRms(loud)).toBeCloseTo(0.5, 2);
+  });
+
+  it('GroqWhisperProvider throws clear GROQ_KEY_MISSING error when key is absent', async () => {
+    const prevKey = process.env.GROQ_API_KEY;
+    delete process.env.GROQ_API_KEY;
+    const provider = new GroqWhisperProvider();
+    await expect(
+      provider.createSession({
+        onInterim: () => {},
+        onFinal: () => {},
+        onError: () => {},
+        onClose: () => {},
+      })
+    ).rejects.toMatchObject({ code: 'GROQ_KEY_MISSING' });
+    if (prevKey) process.env.GROQ_API_KEY = prevKey;
   });
 });

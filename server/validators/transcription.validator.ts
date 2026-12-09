@@ -43,3 +43,10 @@ export const listTranscriptionsQuerySchema = z.object({
     .optional(),
   sort: z.enum(['newest', 'oldest']).default('newest'),
 });
+
+export const transcribeAudioSchema = z.object({
+  audioBase64: z.string().min(16, 'Audio payload is empty').max(15_000_000, 'Audio file too large (max ~10 MB WAV)'),
+  mimeType: z.string().trim().max(64).default('audio/wav'),
+  filename: z.string().trim().max(180).default('audio.wav'),
+  languageHint: z.string().trim().max(24).optional(),
+});

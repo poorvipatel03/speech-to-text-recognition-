@@ -308,7 +308,7 @@ export function attachTranscriptionWebSocket(
           sendWs(ws, {
             type: 'recording.started',
             sessionId,
-            model: provider.model,
+            model: session.model || provider.model,
             startedAt: new Date().toISOString(),
           });
         } catch (err) {
@@ -385,6 +385,13 @@ export function attachTranscriptionWebSocket(
       if (msg.type === 'session.stop') {
         const durationSeconds = Math.round(getCurrentActiveSeconds());
         const finishedId = sessionId || '';
+        if (session?.flush) {
+          try {
+            await session.flush();
+          } catch (err) {
+            logger.warn('Error flushing transcription session on stop', { userId: user.sub, err });
+          }
+        }
         await cleanupSession();
         sendWs(ws, {
           type: 'recording.completed',

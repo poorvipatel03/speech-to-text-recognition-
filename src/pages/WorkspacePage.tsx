@@ -12,6 +12,7 @@ import {
   Wifi,
   WifiOff,
   Globe,
+  Upload,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -23,6 +24,7 @@ import { useToast } from '@/src/context/ToastContext';
 import { useAuth } from '@/src/context/AuthContext';
 import { useLiveTranscription } from '@/src/hooks/useLiveTranscription';
 import { apiRequest, ApiError } from '@/src/lib/api';
+import { decodeAudioFileTo16kWavBase64 } from '@/src/lib/audio';
 import {
   countWordsAndChars,
   downloadTextFile,
@@ -50,11 +52,13 @@ export default function WorkspacePage() {
     waveformLevels,
     setLanguageHint,
     setDetectedLanguage,
+    setErrorMessage,
     startRecording,
     pauseRecording,
     resumeRecording,
     stopRecording,
     clearTranscript,
+    appendUploadedTranscript,
   } = useLiveTranscription({
     initialLanguage: user?.defaultLanguage || 'auto',
   });
@@ -63,6 +67,8 @@ export default function WorkspacePage() {
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [saveTitle, setSaveTitle] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [isUploadingAudio, setIsUploadingAudio] = useState(false);
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   const finalTranscriptText = useMemo(
     () => segments.map((s) => s.text.trim()).filter(Boolean).join(' '),
@@ -165,6 +171,64 @@ export default function WorkspacePage() {
     }
   };
 
+  const handleAudioFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setIsUploadingAudio(true);
+    setErrorMessage(null);
+    try {
+      const { wavBase64, durationSeconds } = await decodeAudioFileTo16kWavBase64(file);
+      const res = await apiRequest<{
+        text: string;
+        language: string;
+        provider: string;
+        model: string;
+      }>('/api/transcriptions/audio', {
+        method: 'POST',
+        body: JSON.stringify({
+          audioBase64: wavBase64,
+          mimeType: 'audio/wav',
+          filename: file.name,
+          languageHint,
+        }),
+      });
+
+      if (!res.text?.trim()) {
+        toast({
+          title: 'No speech detected',
+          description: 'The uploaded audio clip did not return recognizable speech.',
+          variant: 'info',
+        });
+        return;
+      }
+
+      appendUploadedTranscript({
+        text: res.text,
+        language: res.language,
+        durationSeconds,
+        model: res.model,
+      });
+      toast({
+        title: 'Audio transcribed',
+        description: `Transcribed via ${res.provider} (${res.model}).`,
+        variant: 'success',
+      });
+    } catch (err) {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : 'Unable to decode or transcribe the selected audio file.';
+      setErrorMessage(msg);
+      toast({ title: 'Audio transcription failed', description: msg, variant: 'error' });
+    } finally {
+      setIsUploadingAudio(false);
+    }
+  };
+
   const statusLabel =
     recordingState === 'recording'
       ? 'Recording live'
@@ -264,10 +328,29 @@ export default function WorkspacePage() {
             {/* Transport Controls */}
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               {recordingState === 'idle' || recordingState === 'error' ? (
-                <Button size="lg" onClick={() => void startRecording()}>
-                  <Mic className="h-4 w-4" />
-                  <span>Start recording</span>
-                </Button>
+                <>
+                  <Button size="lg" onClick={() => void startRecording()} disabled={isUploadingAudio}>
+                    <Mic className="h-4 w-4" />
+                    <span>Start recording</span>
+                  </Button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="audio/*,.wav,.mp3,.m4a,.webm,.ogg"
+                    onChange={(e) => void handleAudioFileChange(e)}
+                    className="hidden"
+                    aria-label="Upload audio file"
+                  />
+                  <Button
+                    variant="outline"
+                    size="lg"
+                    loading={isUploadingAudio}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Upload className="h-4 w-4" />
+                    <span>Upload audio</span>
+                  </Button>
+                </>
               ) : (
                 <>
                   {recordingState === 'recording' ? (

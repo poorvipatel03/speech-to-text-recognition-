@@ -1,4 +1,4 @@
-import { assertDatabaseReady, prisma } from '../config/database.ts';
+import { ensureDatabaseSchema, prisma } from '../config/database.ts';
 import type { User } from '@prisma/client';
 
 export type PublicUser = Omit<User, 'passwordHash'>;
@@ -10,21 +10,21 @@ export function toPublicUser(user: User): PublicUser {
 
 export const userRepository = {
   async findByEmail(email: string): Promise<User | null> {
-    assertDatabaseReady();
+    await ensureDatabaseSchema();
     return prisma.user.findUnique({
       where: { email: email.toLowerCase() },
     });
   },
 
   async findById(id: string): Promise<User | null> {
-    assertDatabaseReady();
+    await ensureDatabaseSchema();
     return prisma.user.findUnique({
       where: { id },
     });
   },
 
   async create(data: { name: string; email: string; passwordHash: string }): Promise<User> {
-    assertDatabaseReady();
+    await ensureDatabaseSchema();
     return prisma.user.create({
       data: {
         name: data.name,
@@ -38,7 +38,7 @@ export const userRepository = {
     id: string,
     data: { name: string; defaultLanguage: string }
   ): Promise<User> {
-    assertDatabaseReady();
+    await ensureDatabaseSchema();
     return prisma.user.update({
       where: { id },
       data,
@@ -46,7 +46,7 @@ export const userRepository = {
   },
 
   async updatePassword(id: string, passwordHash: string): Promise<User> {
-    assertDatabaseReady();
+    await ensureDatabaseSchema();
     return prisma.user.update({
       where: { id },
       data: { passwordHash },

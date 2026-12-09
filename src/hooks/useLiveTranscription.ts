@@ -372,6 +372,31 @@ export function useLiveTranscription(options?: UseLiveTranscriptionOptions) {
     setErrorMessage(null);
   }, []);
 
+  const appendUploadedTranscript = useCallback(
+    (payload: { text: string; language: string; durationSeconds: number; model?: string }) => {
+      setErrorMessage(null);
+      setInterimText('');
+      if (payload.language) setDetectedLanguage(payload.language);
+      if (payload.model) setActiveModel(payload.model);
+      setElapsedSeconds((prev) => prev + payload.durationSeconds);
+      setSegments((prev) => {
+        const lastEnd = prev.length > 0 ? (prev[prev.length - 1]?.endTime ?? 0) : 0;
+        return [
+          ...prev,
+          {
+            id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `up-${Date.now()}`,
+            text: payload.text.trim(),
+            startTime: lastEnd,
+            endTime: Number((lastEnd + payload.durationSeconds).toFixed(2)),
+            isFinal: true,
+            language: payload.language || 'auto',
+          },
+        ];
+      });
+    },
+    []
+  );
+
   return {
     recordingState,
     connectionState,
@@ -385,10 +410,12 @@ export function useLiveTranscription(options?: UseLiveTranscriptionOptions) {
     waveformLevels,
     setLanguageHint,
     setDetectedLanguage,
+    setErrorMessage,
     startRecording,
     pauseRecording,
     resumeRecording,
     stopRecording,
     clearTranscript,
+    appendUploadedTranscript,
   };
 }

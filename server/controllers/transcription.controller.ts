@@ -3,6 +3,7 @@ import type { AuthenticatedRequest } from '../middleware/auth.middleware.ts';
 import { transcriptionService } from '../services/transcription.service.ts';
 import { UnauthorizedError, ValidationError } from '../utils/errors.ts';
 import { listTranscriptionsQuerySchema } from '../validators/transcription.validator.ts';
+import { transcribeUploadedAudio } from '../providers/audio-file.ts';
 
 export const transcriptionController = {
   async list(req: AuthenticatedRequest, res: Response): Promise<void> {
@@ -43,5 +44,11 @@ export const transcriptionController = {
     const id = String(req.params.id || '');
     await transcriptionService.deleteOwned(req.user.sub, id);
     res.status(200).json({ deleted: true, id });
+  },
+
+  async transcribeAudio(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!req.user) throw new UnauthorizedError();
+    const result = await transcribeUploadedAudio(req.body);
+    res.status(200).json(result);
   },
 };
